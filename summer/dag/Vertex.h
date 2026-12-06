@@ -80,11 +80,25 @@ struct Vertex {
         };
         auto IndependentTypes =
             hana::unpack(beans, util::collection::tuple::Merge ^ hana::on ^ getImplemented);
+        using IndependentTypesTuple = decltype(IndependentTypes);
+        // Only rebuild vertices whose dependency list actually changes. This
+        // avoids instantiating a new resolver type for every remaining vertex
+        // at every topological-sort step on sparse graphs.
         auto removeDependency = [](const auto& vertex) {
             using VertexType = typename decltype(hana::typeid_(vertex))::type;
-            using NewBeanResolver =
-                ChangeableBeanResolver<typename VertexType::NodeType, decltype(IndependentTypes)>;
-            return hana::type_c<graph::Vertex<NewBeanResolver>>;
+            using OutList = decltype(VertexType::OutList);
+            auto dependsOnIndependent = [](const auto& dependency) {
+                return hana::contains(IndependentTypesTuple{}, dependency);
+            };
+            constexpr bool DependsOnIndependent =
+                hana::value(hana::any_of(OutList{}, dependsOnIndependent));
+            if constexpr (DependsOnIndependent) {
+                using NewBeanResolver =
+                    ChangeableBeanResolver<typename VertexType::NodeType, IndependentTypesTuple>;
+                return hana::type_c<graph::Vertex<NewBeanResolver>>;
+            } else {
+                return hana::type_c<VertexType>;
+            }
         };
         return hana::unpack(vertexes, hana::make_tuple ^ hana::on ^ removeDependency);
     };
@@ -107,31 +121,55 @@ struct Vertex {
                                   hana::greater(hana::size(vertexes), hana::size_c<0>));
             },
             summerContext,
-            [](const auto& context0) {
+            [&](const auto& context0) {
                 // 第一个参数为独立点列表，有序
                 auto independentVertexes = hana::at(context0, hana::int_c<0>);
                 // 第三个为剩下的点
                 auto vertexes = hana::at(context0, hana::int_c<2>);
-                auto checkResult = CheckHasIndependentBeans(vertexes);
+                auto partitioned = hana::partition(vertexes, [](const auto& vertex) {
+                    using VertexType = typename decltype(hana::typeid_(vertex))::type;
+                    return VertexType::OutDegree == hana::size_c<0>;
+                });
+                auto curIndependentVertexes = hana::first(partitioned);
+                auto restVertexes = hana::second(partitioned);
+                auto checkResult =
+                    hana::greater(hana::size(curIndependentVertexes), hana::size_c<0>);
                 if constexpr (hana::not_(checkResult)) {
-                    auto nextBeans = util::collection::tuple::RemoveDuplicates(
+                    // Compute this only on the error path so valid graphs do not pay
+                    // for flattening every InList.
+                    auto allImplementedTypes = util::collection::tuple::RemoveDuplicates(
+                        hana::flatten(hana::transform(vertexs, [](const auto& vertex) {
+                            using VertexType = typename decltype(hana::typeid_(vertex))::type;
+                            return VertexType::InList;
+                        })));
+                    auto remainingDependencies = util::collection::tuple::RemoveDuplicates(
                         hana::flatten(hana::transform(vertexes, [](const auto& vertex) {
                             using VertexType = typename decltype(hana::typeid_(vertex))::type;
                             return VertexType::OutList;
                         })));
-                    auto missingBeans = hana::remove_if(nextBeans, [&](const auto& bean) {
-                        return hana::contains(ToBeans(independentVertexes), bean);
-                    });
-                    util::print::DependencyErrorPrint<decltype(missingBeans)>::Print();
+                    auto missingBeans = hana::remove_if(
+                        remainingDependencies, [&](const auto& bean) {
+                            return hana::contains(allImplementedTypes, bean);
+                        });
+                    if constexpr (decltype(hana::size(missingBeans))::value > 0) {
+                        util::print::MissingBeanError<decltype(missingBeans)>::Print();
+                    } else {
+                        auto cycleBeans = hana::transform(vertexes, [](const auto& vertex) {
+                            using VertexType = typename decltype(hana::typeid_(vertex))::type;
+                            return hana::type_c<typename VertexType::BeanType>;
+                        });
+                        util::print::CircularDependencyError<decltype(cycleBeans)>::Print();
+                    }
+                    // The static_assert above always fails; returning a distinct state
+                    // keeps while_ well-formed without instantiating the rest of the
+                    // topological-sort step.
+                    return hana::make_tuple(independentVertexes, hana::false_c, vertexes);
+                } else {
+                    auto nextIndependentVertexes =
+                        hana::concat(independentVertexes, curIndependentVertexes);
+                    auto nextVertexes = RemoveVertexDependency(restVertexes, curIndependentVertexes);
+                    return hana::make_tuple(nextIndependentVertexes, checkResult, nextVertexes);
                 }
-                auto curIndependentVertexes = GetIndependentBeans(vertexes);
-                auto nextIndependentVertexes =
-                    hana::concat(independentVertexes, curIndependentVertexes);
-                // 将独立Bean移除后剩下的非独立Bean
-                auto restVertexes =
-                    util::collection::tuple::TupleMinus(vertexes, curIndependentVertexes);
-                auto nextVertexes = RemoveVertexDependency(restVertexes, curIndependentVertexes);
-                return hana::make_tuple(nextIndependentVertexes, checkResult, nextVertexes);
             });
         return hana::at(context, hana::int_c<0>);
     };

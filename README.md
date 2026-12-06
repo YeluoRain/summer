@@ -191,6 +191,17 @@ Raw pointers (`T*`) and references to beans (`T&`, `const T&`) are intentionally
 
 `BeanFactory` is move-only. Copying is disabled on purpose so that two factories cannot share the same cached singleton instances. `Reset()` clears the factory's cached shared instances; objects still held by external `shared_ptr`s remain alive.
 
+#### Diagnostics
+
+The DAG is validated at compile time:
+
+- **Missing bean**: the compiler reports missing dependency types. Register a bean implementing them or remove the dependency.
+- **Circular dependency**: the compiler reports the bean types participating in the cycle.
+- **Multiple implementations for a single injection**: injecting a single `std::shared_ptr`/`std::unique_ptr` when several beans implement the type is rejected at compile time. Inject `std::list` or `std::vector` to receive all implementations.
+- **Unregistered `GetShared<T>()` / `GetUnique<T>()`**: the compiler reports that the requested type is not registered.
+
+The missing/cycle analysis is only instantiated when the graph is actually invalid, so valid graphs do not pay for the diagnostic machinery.
+
 ## Implementation Principles
 
 ### Core Class Diagram

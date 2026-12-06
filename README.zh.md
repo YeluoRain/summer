@@ -192,6 +192,17 @@ TEST_F(BeanTest, test_construct_beans_with_creator_function) {
 
 `BeanFactory` 是只可移动（move-only）的。禁止拷贝是为了避免两个工厂共享同一批单例实例。`Reset()` 会清空工厂缓存的共享实例；外部仍持有 `shared_ptr` 的对象不会因此销毁。
 
+#### 错误诊断
+
+DAG 会在编译期进行校验：
+
+- **缺失 Bean**：编译器会报告缺失的依赖类型；请注册对应实现，或移除该依赖。
+- **循环依赖**：编译器会报告参与循环的 Bean 类型。
+- **单实例注入遇到多个实现**：当多个 Bean 实现同一类型、却使用单个 `std::shared_ptr`/`std::unique_ptr` 注入时，会在编译期被拒绝；请使用 `std::list` 或 `std::vector` 接收全部实现。
+- **未注册的 `GetShared<T>()` / `GetUnique<T>()`**：编译器会提示请求的类型未注册。
+
+缺失/循环分析只在图确实非法时才实例化，因此合法图不会为诊断逻辑付出编译期开销。
+
 ## 实现原理
 
 ### 核心类图

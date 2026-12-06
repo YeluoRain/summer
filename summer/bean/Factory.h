@@ -15,6 +15,8 @@
 #ifndef SUMMER_BEAN_FACTORY
 #define SUMMER_BEAN_FACTORY
 
+#include <utility>
+
 #include "summer/bean/Constructor.h"
 #include "summer/bean/Define.h"
 #include "summer/dag/Graph.h"
@@ -52,8 +54,10 @@ struct Beans {
         auto context = hana::make_tuple(hana::make_map(), hana::make_map());
         return hana::fold_left(
             independentBeanResolvers, context, [](auto&& context0, auto&& beanResolver) {
-                auto resolverMap = context0[hana::size_c<0>];
-                auto creatorMap = context0[hana::size_c<1>];
+                // The current fold state is consumed, so move the maps forward
+                // instead of copying all previously registered entries.
+                auto resolverMap = std::move(context0[hana::size_c<0>]);
+                auto creatorMap = std::move(context0[hana::size_c<1>]);
                 using BeanResolverType = typename decltype(hana::typeid_(beanResolver))::type;
                 using T = typename BeanResolverType::BeanType;
 

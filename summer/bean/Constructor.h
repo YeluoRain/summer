@@ -15,12 +15,12 @@
 #ifndef SUMMER_BEAN_CONSTRUCTOR
 #define SUMMER_BEAN_CONSTRUCTOR
 
-#include <cassert>
 #include <functional>
 #include <list>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "boost/hana.hpp"
@@ -145,8 +145,9 @@ struct SingletonInvokerHelper {
     template <typename BeanResolvers, typename CreatorMap>
     static constexpr std::shared_ptr<ArgType> Invoke(BeanResolvers&& resolvers,
                                                      CreatorMap&& creatorMap) {
-        assert(hana::size(resolvers) == hana::size_c<1> &&
-               "Multiple resolvers found for single instance.");
+        static_assert(decltype(hana::size(std::declval<BeanResolvers>()))::value == 1,
+                      "Expected exactly one bean for this injection. If multiple beans implement "
+                      "the type, inject std::list or std::vector; if none does, register one.");
         auto resolver = resolvers[hana::size_c<0>];
         auto creator = creatorMap[resolver];
         return creator->GetShared();
@@ -215,8 +216,9 @@ struct BeanCreatorInvoker<std::unique_ptr<ArgType>> {
     template <typename BeanResolvers, typename CreatorMap>
     static constexpr std::unique_ptr<ArgType> Invoke(BeanResolvers&& resolvers,
                                                      CreatorMap&& creatorMap) {
-        assert(hana::size(resolvers) == hana::size_c<1> &&
-               "Multiple resolvers found for single instance.");
+        static_assert(decltype(hana::size(std::declval<BeanResolvers>()))::value == 1,
+                      "Expected exactly one bean for this injection. If multiple beans implement "
+                      "the type, inject std::list or std::vector; if none does, register one.");
         auto resolver = resolvers[hana::size_c<0>];
         auto creator = creatorMap[resolver];
         return creator->GetUnique();
