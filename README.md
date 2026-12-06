@@ -181,6 +181,8 @@ Unlike Java, C++ has multiple pointer types and references for object passing. T
 
 Note that, similar to Spring Boot's default behavior, all parameter types except `std::unique_ptr` share the same instance. However, with `std::unique_ptr`, due to its unique ownership characteristic, a new instance is created each time the constructor is called, similar to Spring Boot's prototype scope.
 
+Raw pointers (`T*`) and references to beans (`T&`, `const T&`) are intentionally not supported as injection parameters. Use smart pointers or value parameters instead. Const references to `std::shared_ptr`, `std::list`, and `std::vector` are supported. Factory methods may still return `T*`; that is an ownership-transfer creation API, not a raw-pointer injection parameter.
+
 #### Shared and Unique Instances
 
 `GetShared<T>()` returns the factory's cached singleton instance. `GetUnique<T>()` asks the registered creator for a fresh object each time; it never copies a cached bean.

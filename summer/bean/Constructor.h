@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "boost/hana.hpp"
+#include "summer/bean/Traits.h"
 
 namespace summer::bean::constructor {
 namespace hana = boost::hana;
@@ -31,6 +32,10 @@ namespace hana = boost::hana;
 namespace detail {
 template <typename>
 inline constexpr bool AlwaysFalse = false;
+
+// Declared only; used in branches guarded by static_assert failures.
+template <typename T>
+T Unreachable();
 }  // namespace detail
 
 template <typename BeanType, typename CreatorFunc>
@@ -169,9 +174,29 @@ struct BeanCreatorInvoker<const ArgType> {
 template <typename ArgType>
 struct BeanCreatorInvoker<ArgType&> {
     template <typename BeanResolvers, typename CreatorMap>
-    static constexpr ArgType Invoke(BeanResolvers&& resolvers, CreatorMap&& creatorMap) {
-        return BeanCreatorInvoker<ArgType>::Invoke(std::forward<BeanResolvers>(resolvers),
-                                                   std::forward<CreatorMap>(creatorMap));
+    static constexpr auto Invoke(BeanResolvers&& resolvers, CreatorMap&& creatorMap) {
+        static_assert(
+            traits::IsSupportedInjectionArgument<ArgType&>::value,
+            "Unsupported reference injection: only const references to std::shared_ptr, "
+            "std::list, or std::vector are allowed. References to beans and non-const "
+            "references are not supported.");
+        if constexpr (traits::IsSupportedInjectionArgument<ArgType&>::value) {
+            return BeanCreatorInvoker<ArgType>::Invoke(std::forward<BeanResolvers>(resolvers),
+                                                       std::forward<CreatorMap>(creatorMap));
+        } else {
+            return detail::Unreachable<ArgType&>();
+        }
+    }
+};
+
+template <typename ArgType>
+struct BeanCreatorInvoker<ArgType*> {
+    template <typename BeanResolvers, typename CreatorMap>
+    static constexpr ArgType* Invoke(BeanResolvers&&, CreatorMap&&) {
+        static_assert(detail::AlwaysFalse<ArgType>,
+                      "Raw pointer injection is not supported. Use std::shared_ptr<T>, "
+                      "std::unique_ptr<T>, std::list<...>, or std::vector<...>.");
+        return nullptr;
     }
 };
 

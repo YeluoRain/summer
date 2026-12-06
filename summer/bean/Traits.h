@@ -31,7 +31,8 @@ struct ArgTypeTraits {
     using type = T;
 };
 
-// 指针
+// T* is retained for unwrapping creator return types (e.g. a factory returning
+// T*). Raw pointer injection parameters are rejected by IsSupportedInjectionArgument.
 template <typename T>
 struct ArgTypeTraits<T*> {
     using type = typename ArgTypeTraits<T>::type;
@@ -49,7 +50,9 @@ struct ArgTypeTraits<const T> {
     using type = typename ArgTypeTraits<T>::type;
 };
 
-// &
+// References are unwrapped so that const references to supported wrappers, such
+// as const std::shared_ptr<T>&, still resolve to the underlying bean type.
+// References to beans themselves are rejected by IsSupportedInjectionArgument.
 template <typename T>
 struct ArgTypeTraits<T&> {
     using type = typename ArgTypeTraits<T>::type;
@@ -72,6 +75,53 @@ template <typename T>
 struct ArgTypeTraits<std::vector<T>> {
     using type = typename ArgTypeTraits<T>::type;
 };
+
+// Wrappers that are safe to pass by const reference. unique_ptr is intentionally
+// not included: ownership should be transferred by value.
+template <typename T>
+struct IsReferenceFriendlyWrapper : std::false_type {};
+
+template <typename T>
+struct IsReferenceFriendlyWrapper<std::shared_ptr<T>> : std::true_type {};
+
+template <typename T>
+struct IsReferenceFriendlyWrapper<std::list<T>> : std::true_type {};
+
+template <typename T>
+struct IsReferenceFriendlyWrapper<std::vector<T>> : std::true_type {};
+
+template <typename T>
+struct IsReferenceFriendlyWrapper<const T> : IsReferenceFriendlyWrapper<T> {};
+
+// A constructor/factory parameter is injectable only if it is not a raw pointer
+// and, when it is a reference, it is a const reference to one of the supported
+// wrappers above. Bare values remain supported.
+template <typename T>
+struct IsSupportedInjectionArgument
+    : std::bool_constant<!std::is_pointer_v<std::remove_cv_t<T>>> {};
+
+template <typename T>
+struct IsSupportedInjectionArgument<std::shared_ptr<T>> : std::true_type {};
+
+template <typename T>
+struct IsSupportedInjectionArgument<std::unique_ptr<T>> : std::true_type {};
+
+template <typename T>
+struct IsSupportedInjectionArgument<std::list<T>>
+    : IsSupportedInjectionArgument<T> {};
+
+template <typename T>
+struct IsSupportedInjectionArgument<std::vector<T>>
+    : IsSupportedInjectionArgument<T> {};
+
+template <typename T>
+struct IsSupportedInjectionArgument<const T>
+    : IsSupportedInjectionArgument<T> {};
+
+template <typename T>
+struct IsSupportedInjectionArgument<T&>
+    : std::bool_constant<std::is_const_v<T> && IsReferenceFriendlyWrapper<T>::value &&
+                         IsSupportedInjectionArgument<T>::value> {};
 
 template <typename T>
 struct ConstructorTraits : std::false_type {};

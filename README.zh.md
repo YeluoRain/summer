@@ -182,6 +182,8 @@ TEST_F(BeanTest, test_construct_beans_with_creator_function) {
 
 值的注意的是，与Springboot的默认设置类似，除std::unique_ptr以外的入参类型，都是共享的一个实例。但在std::unique_ptr入参类型情况下，由于唯一所有权的特殊性，将在每次调用构造函数时生存新的实例，与Springboot的prototype装载模式类型。
 
+裸指针（`T*`）和 bean 引用（`T&`、`const T&`）不再作为注入参数支持。请使用智能指针或值参数；`std::shared_ptr`、`std::list`、`std::vector` 的 const 引用仍然支持。工厂方法仍可返回 `T*`，这属于所有权转移的创建接口，不是裸指针注入参数。
+
 #### 共享实例与唯一实例
 
 `GetShared<T>()` 返回工厂缓存的单例；`GetUnique<T>()` 每次都会向已注册的 creator 请求一个新对象，不会复制缓存中的 bean。

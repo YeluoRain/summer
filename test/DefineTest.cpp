@@ -4,6 +4,11 @@
 
 #include "DefineTest.h"
 
+#include <list>
+#include <memory>
+#include <string>
+#include <vector>
+
 #include "TestBeanClass.h"
 #include "boost/describe.hpp"
 #include "boost/hana.hpp"
@@ -18,7 +23,7 @@ void DefineTest::TearDown() {}
 
 class TestA : public A {
   public:
-    INJECT_CONSTRUCTOR(TestA, (int a, std::string& b, char c)) {}
+    INJECT_CONSTRUCTOR(TestA, (int a, std::string b, char c)) {}
 
   private:
     BOOST_DESCRIBE_CLASS(TestA, (A), (), (), ())
@@ -42,4 +47,24 @@ TEST_F(DefineTest, test_arg_type_traits) {
     std::cout << boost::core::demangle(typeid(Type3).name()) << std::endl;
     std::cout << boost::core::demangle(typeid(Type4).name()) << std::endl;
     std::cout << boost::core::demangle(typeid(Type5).name()) << std::endl;
+}
+
+TEST_F(DefineTest, test_injection_argument_validation) {
+    static_assert(IsSupportedInjectionArgument<std::shared_ptr<A>>::value);
+    static_assert(IsSupportedInjectionArgument<const std::shared_ptr<A>&>::value);
+    static_assert(IsSupportedInjectionArgument<std::unique_ptr<A>>::value);
+    static_assert(IsSupportedInjectionArgument<std::list<std::shared_ptr<A>>>::value);
+    static_assert(IsSupportedInjectionArgument<const std::list<std::shared_ptr<A>>&>::value);
+    static_assert(IsSupportedInjectionArgument<std::vector<std::shared_ptr<A>>>::value);
+
+    static_assert(!IsSupportedInjectionArgument<A*>::value);
+    static_assert(!IsSupportedInjectionArgument<const A*>::value);
+    static_assert(!IsSupportedInjectionArgument<A&>::value);
+    static_assert(!IsSupportedInjectionArgument<const A&>::value);
+    static_assert(!IsSupportedInjectionArgument<std::shared_ptr<A>&>::value);
+    static_assert(!IsSupportedInjectionArgument<const std::unique_ptr<A>&>::value);
+    static_assert(!IsSupportedInjectionArgument<std::list<A*>>::value);
+    static_assert(!IsSupportedInjectionArgument<std::vector<A*>>::value);
+
+    EXPECT_TRUE(true);
 }
