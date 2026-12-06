@@ -18,12 +18,25 @@
 #include <functional>
 #include <list>
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "boost/hana.hpp"
+#include "summer/bean/Traits.h"
 
 namespace summer::bean::constructor {
 namespace hana = boost::hana;
+
+namespace detail {
+template <typename>
+inline constexpr bool AlwaysFalse = false;
+
+// Declared only; used in branches guarded by static_assert failures.
+template <typename T>
+T Unreachable();
+}  // namespace detail
 
 template <typename BeanType, typename CreatorFunc>
 class BeanCreator;
@@ -36,7 +49,7 @@ class BeanCreator<BeanType, std::function<std::shared_ptr<BeanType>()>> {
 
     std::shared_ptr<BeanType> GetShared() {
         if (m_sharedInstance == nullptr) {
-            m_sharedInstance = m_creator();
+            m_sharedInstance = std::shared_ptr<BeanType>(m_creator());
             if (m_sharedInstance == nullptr) {
                 throw std::runtime_error("Failed to create shared instance.");
             }
@@ -44,12 +57,12 @@ class BeanCreator<BeanType, std::function<std::shared_ptr<BeanType>()>> {
         return m_sharedInstance;
     }
 
+    template <typename T = BeanType>
     std::unique_ptr<BeanType> GetUnique() {
-        auto ptr = m_creator();
-        if (ptr == nullptr) {
-            throw std::runtime_error("Failed to create unique instance.");
-        }
-        return std::make_unique<BeanType>(*ptr);
+        static_assert(detail::AlwaysFalse<T>,
+                      "GetUnique() is not supported for a bean created by a shared_ptr-returning "
+                      "factory. Use GetShared(), or make the factory return std::unique_ptr.");
+        return nullptr;
     }
 
     void Reset() {
@@ -69,7 +82,7 @@ class BeanCreator<BeanType, std::function<std::unique_ptr<BeanType>()>> {
 
     std::shared_ptr<BeanType> GetShared() {
         if (m_sharedInstance == nullptr) {
-            m_sharedInstance = m_creator();
+            m_sharedInstance = std::shared_ptr<BeanType>(m_creator());
             if (m_sharedInstance == nullptr) {
                 throw std::runtime_error("Failed to create shared instance.");
             }
@@ -102,7 +115,7 @@ class BeanCreator<BeanType, std::function<BeanType*()>> {
 
     std::shared_ptr<BeanType> GetShared() {
         if (m_sharedInstance == nullptr) {
-            m_sharedInstance = m_creator();
+            m_sharedInstance = std::shared_ptr<BeanType>(m_creator());
             if (m_sharedInstance == nullptr) {
                 throw std::runtime_error("Failed to create shared instance.");
             }
@@ -132,8 +145,9 @@ struct SingletonInvokerHelper {
     template <typename BeanResolvers, typename CreatorMap>
     static constexpr std::shared_ptr<ArgType> Invoke(BeanResolvers&& resolvers,
                                                      CreatorMap&& creatorMap) {
-        assert(hana::size(resolvers) == hana::size_c<1> &&
-               "Multiple resolvers found for single instance.");
+        static_assert(decltype(hana::size(std::declval<BeanResolvers>()))::value == 1,
+                      "Expected exactly one bean for this injection. If multiple beans implement "
+                      "the type, inject std::list or std::vector; if none does, register one.");
         auto resolver = resolvers[hana::size_c<0>];
         auto creator = creatorMap[resolver];
         return creator->GetShared();
@@ -161,9 +175,29 @@ struct BeanCreatorInvoker<const ArgType> {
 template <typename ArgType>
 struct BeanCreatorInvoker<ArgType&> {
     template <typename BeanResolvers, typename CreatorMap>
-    static constexpr ArgType Invoke(BeanResolvers&& resolvers, CreatorMap&& creatorMap) {
-        return BeanCreatorInvoker<ArgType>::Invoke(std::forward<BeanResolvers>(resolvers),
-                                                   std::forward<CreatorMap>(creatorMap));
+    static constexpr auto Invoke(BeanResolvers&& resolvers, CreatorMap&& creatorMap) {
+        static_assert(
+            traits::IsSupportedInjectionArgument<ArgType&>::value,
+            "Unsupported reference injection: only const references to std::shared_ptr, "
+            "std::list, or std::vector are allowed. References to beans and non-const "
+            "references are not supported.");
+        if constexpr (traits::IsSupportedInjectionArgument<ArgType&>::value) {
+            return BeanCreatorInvoker<ArgType>::Invoke(std::forward<BeanResolvers>(resolvers),
+                                                       std::forward<CreatorMap>(creatorMap));
+        } else {
+            return detail::Unreachable<ArgType&>();
+        }
+    }
+};
+
+template <typename ArgType>
+struct BeanCreatorInvoker<ArgType*> {
+    template <typename BeanResolvers, typename CreatorMap>
+    static constexpr ArgType* Invoke(BeanResolvers&&, CreatorMap&&) {
+        static_assert(detail::AlwaysFalse<ArgType>,
+                      "Raw pointer injection is not supported. Use std::shared_ptr<T>, "
+                      "std::unique_ptr<T>, std::list<...>, or std::vector<...>.");
+        return nullptr;
     }
 };
 
@@ -182,8 +216,9 @@ struct BeanCreatorInvoker<std::unique_ptr<ArgType>> {
     template <typename BeanResolvers, typename CreatorMap>
     static constexpr std::unique_ptr<ArgType> Invoke(BeanResolvers&& resolvers,
                                                      CreatorMap&& creatorMap) {
-        assert(hana::size(resolvers) == hana::size_c<1> &&
-               "Multiple resolvers found for single instance.");
+        static_assert(decltype(hana::size(std::declval<BeanResolvers>()))::value == 1,
+                      "Expected exactly one bean for this injection. If multiple beans implement "
+                      "the type, inject std::list or std::vector; if none does, register one.");
         auto resolver = resolvers[hana::size_c<0>];
         auto creator = creatorMap[resolver];
         return creator->GetUnique();

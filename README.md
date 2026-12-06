@@ -181,6 +181,27 @@ Unlike Java, C++ has multiple pointer types and references for object passing. T
 
 Note that, similar to Spring Boot's default behavior, all parameter types except `std::unique_ptr` share the same instance. However, with `std::unique_ptr`, due to its unique ownership characteristic, a new instance is created each time the constructor is called, similar to Spring Boot's prototype scope.
 
+Raw pointers (`T*`) and references to beans (`T&`, `const T&`) are intentionally not supported as injection parameters. Use smart pointers or value parameters instead. Const references to `std::shared_ptr`, `std::list`, and `std::vector` are supported. Factory methods may still return `T*`; that is an ownership-transfer creation API, not a raw-pointer injection parameter.
+
+#### Shared and Unique Instances
+
+`GetShared<T>()` returns the factory's cached singleton instance. `GetUnique<T>()` asks the registered creator for a fresh object each time; it never copies a cached bean.
+
+`GetUnique<T>()` is supported for beans registered by constructor injection and for factories returning a raw pointer (`T*`) or `std::unique_ptr<T>`. A factory returning `std::shared_ptr<T>` has shared ownership semantics, so calling `GetUnique()` on such a bean is rejected at compile time. Use `GetShared()` instead, or make the factory return `std::unique_ptr<T>` if unique ownership is required.
+
+`BeanFactory` is move-only. Copying is disabled on purpose so that two factories cannot share the same cached singleton instances. `Reset()` clears the factory's cached shared instances; objects still held by external `shared_ptr`s remain alive.
+
+#### Diagnostics
+
+The DAG is validated at compile time:
+
+- **Missing bean**: the compiler reports missing dependency types. Register a bean implementing them or remove the dependency.
+- **Circular dependency**: the compiler reports the bean types participating in the cycle.
+- **Multiple implementations for a single injection**: injecting a single `std::shared_ptr`/`std::unique_ptr` when several beans implement the type is rejected at compile time. Inject `std::list` or `std::vector` to receive all implementations.
+- **Unregistered `GetShared<T>()` / `GetUnique<T>()`**: the compiler reports that the requested type is not registered.
+
+The missing/cycle analysis is only instantiated when the graph is actually invalid, so valid graphs do not pay for the diagnostic machinery.
+
 ## Implementation Principles
 
 ### Core Class Diagram

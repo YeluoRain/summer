@@ -28,6 +28,12 @@ namespace hana = boost::hana;
 template <typename AllBeanContainer>
 class BeanFactory {
   public:
+    BeanFactory() = default;
+    BeanFactory(const BeanFactory&) = delete;
+    BeanFactory& operator=(const BeanFactory&) = delete;
+    BeanFactory(BeanFactory&&) = default;
+    BeanFactory& operator=(BeanFactory&&) = default;
+
     /**
      * @brief Get the Shared object from the factory.
      *
@@ -37,8 +43,11 @@ class BeanFactory {
     template <typename BeanType>
     std::shared_ptr<BeanType> GetShared() {
         auto resolvers = FindResolvers<BeanType>();
-        static_assert(hana::size(resolvers) == hana::size_c<1>,
-                      "There should be only one resolver for a bean type.");
+        static_assert(
+            hana::size(resolvers) == hana::size_c<1>,
+            "Expected exactly one bean resolver for the requested type. Register it with "
+            "WithBeans<...>()/WithCreators<...>() if it is missing, or use GetSharedList()/"
+            "GetUniqueList() (or list/vector injection) if multiple beans implement it.");
         auto creator = FindCreator(resolvers[hana::size_c<0>]);
         return creator->GetShared();
     }
@@ -52,8 +61,11 @@ class BeanFactory {
     template <typename BeanType>
     std::unique_ptr<BeanType> GetUnique() {
         auto resolvers = FindResolvers<BeanType>();
-        static_assert(hana::size(resolvers) == hana::size_c<1>,
-                      "There should be only one resolver for a bean type.");
+        static_assert(
+            hana::size(resolvers) == hana::size_c<1>,
+            "Expected exactly one bean resolver for the requested type. Register it with "
+            "WithBeans<...>()/WithCreators<...>() if it is missing, or use GetSharedList()/"
+            "GetUniqueList() (or list/vector injection) if multiple beans implement it.");
         auto creator = FindCreator(resolvers[hana::size_c<0>]);
         return creator->GetUnique();
     }
@@ -109,9 +121,15 @@ class BeanFactory {
     template <typename BeanType>
     auto FindResolvers() {
         auto resolverMap = m_container[hana::size_c<0>];
-        static_assert(hana::contains(resolverMap, hana::type_c<BeanType>),
-                      "BeanType not found in BeanFactory");
-        return resolverMap[hana::type_c<BeanType>];
+        constexpr bool Found = hana::value(hana::contains(resolverMap, hana::type_c<BeanType>));
+        if constexpr (Found) {
+            return resolverMap[hana::type_c<BeanType>];
+        } else {
+            static_assert(Found,
+                          "Requested bean type is not registered in this BeanFactory. Register "
+                          "it with WithBeans<...>() or WithCreators<...>() before calling Build().");
+            return hana::make_tuple();
+        }
     }
 
     template <typename ResolverType>

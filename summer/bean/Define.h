@@ -53,6 +53,13 @@ struct BeanResolverHelper {
         auto argTypes = FuncTraits::ARG_TYPES;
         return hana::transform(argTypes, [](auto&& argType) {
             using ArgType = typename decltype(hana::typeid_(argType))::type;
+            static_assert(
+                traits::IsSupportedInjectionArgument<ArgType>::value,
+                "Unsupported injection parameter: raw pointers (T*), non-const references, "
+                "and references to beans (T&, const T&) are not supported. Use "
+                "std::shared_ptr<T>, std::unique_ptr<T>, std::list<...>, or "
+                "std::vector<...>; const references to std::shared_ptr, std::list, or "
+                "std::vector are allowed.");
             return hana::type_c<typename traits::ArgTypeTraits<ArgType>::type>;
         });
     }();

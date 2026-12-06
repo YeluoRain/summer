@@ -5,6 +5,7 @@
 #include "VertexTest.h"
 
 #include <algorithm>
+#include <memory>
 
 #include "VertexTestClass.h"
 #include "boost/hana/fwd/transform.hpp"
@@ -71,7 +72,7 @@ TEST_F(VertexTest, test_get_all_parents) {
     std::cout << print::ToString(output) << std::endl;
 }
 
-A* createA(B*, C*) {
+A* createA(const std::shared_ptr<B>&, const std::shared_ptr<C>&) {
     return new AImpl();
 }
 

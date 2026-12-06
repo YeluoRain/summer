@@ -12,8 +12,11 @@
  * limitations under the License.
  */
 
-#ifndef PRINT_H
-#define PRINT_H
+#ifndef SUMMER_UTIL_PRINT
+#define SUMMER_UTIL_PRINT
+
+#include <type_traits>
+#include <typeinfo>
 
 #include "boost/core/demangle.hpp"
 
@@ -27,12 +30,23 @@ static constexpr auto ToString = [](const auto& item) {
 template <typename T>
 struct ErrorAssert : std::false_type {};
 
-template <typename T>
-struct DependencyErrorPrint {
+template <typename Missing>
+struct MissingBeanError {
     static void Print() {
-        static_assert(ErrorAssert<T>::value,
-                      "There is a dependency cycle or missing bean in the bean graph, bean type is "
-                      "shown above.");
+        static_assert(
+            ErrorAssert<Missing>::value,
+            "Missing bean dependency detected. The missing type(s) are shown in the template "
+            "argument of this error. Register a bean implementing them, or remove the dependency.");
+    }
+};
+
+template <typename Cycle>
+struct CircularDependencyError {
+    static void Print() {
+        static_assert(
+            ErrorAssert<Cycle>::value,
+            "Circular dependency detected. The bean type(s) participating in the cycle are shown "
+            "in the template argument of this error.");
     }
 };
 

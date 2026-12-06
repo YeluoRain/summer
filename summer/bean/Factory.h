@@ -15,26 +15,14 @@
 #ifndef SUMMER_BEAN_FACTORY
 #define SUMMER_BEAN_FACTORY
 
+#include <utility>
+
 #include "summer/bean/Constructor.h"
 #include "summer/bean/Define.h"
 #include "summer/dag/Graph.h"
 #include "summer/dag/Vertex.h"
 
 namespace summer::bean::factory {
-
-namespace detail {
-template <typename BeanType, typename RetType>
-struct CreatorFuncTypeImpl {
-    using type = std::function<RetType()>;
-};
-
-template <typename BeanType>
-struct CreatorFuncType {
-    using RawPtrType = std::function<BeanType*()>;
-    using SharedPtrType = std::function<std::shared_ptr<BeanType>()>;
-    using UniquePtrType = std::function<std::unique_ptr<BeanType>()>;
-};
-}  // namespace detail
 
 struct Beans {
     static constexpr auto Inject = [](auto&& beans) {
@@ -66,14 +54,16 @@ struct Beans {
         auto context = hana::make_tuple(hana::make_map(), hana::make_map());
         return hana::fold_left(
             independentBeanResolvers, context, [](auto&& context0, auto&& beanResolver) {
-                auto resolverMap = context0[hana::size_c<0>];
-                auto creatorMap = context0[hana::size_c<1>];
+                // The current fold state is consumed, so move the maps forward
+                // instead of copying all previously registered entries.
+                auto resolverMap = std::move(context0[hana::size_c<0>]);
+                auto creatorMap = std::move(context0[hana::size_c<1>]);
                 using BeanResolverType = typename decltype(hana::typeid_(beanResolver))::type;
                 using T = typename BeanResolverType::BeanType;
 
                 if constexpr (traits::IsCreatorWrapper<typename BeanResolverType::Type>::value) {
                     using CreatorRetType = typename traits::ConstructorTraits<
-                        decltype(BeanResolverType::Type::Creator)>::RetType;
+                        decltype(BeanResolverType::Type::Creator)>::ReturnType;
 
                     if constexpr (std::is_same_v<CreatorRetType, std::shared_ptr<T>>) {
                         auto creator = [resolverMap, creatorMap]() -> std::shared_ptr<T> {
@@ -106,7 +96,7 @@ struct Beans {
                             newCreatorMap);
 
                     } else if constexpr (std::is_same_v<CreatorRetType, std::unique_ptr<T>>) {
-                        auto creator = [resolverMap, creatorMap]() -> std::shared_ptr<T> {
+                        auto creator = [resolverMap, creatorMap]() -> std::unique_ptr<T> {
                             auto argTypes = BeanResolverType::Args;
                             auto args =
                                 hana::transform(argTypes, [&resolverMap, &creatorMap](auto&& bean0) {
@@ -118,15 +108,14 @@ struct Beans {
                                                                                             creatorMap);
                                 });
                             return hana::unpack(std::move(args), [](auto&&... args0) {
-                                auto uniquePtr = BeanResolverType::Type::Creator(
+                                return BeanResolverType::Type::Creator(
                                     std::forward<decltype(args0)>(args0)...);
-                                return std::shared_ptr<T>(uniquePtr.release());
                             });
                         };
                         auto pair =
                             hana::make_pair(hana::type_c<T>,
                                             std::make_shared<constructor::BeanCreator<
-                                                T, std::function<std::shared_ptr<T>()>>>(
+                                                T, std::function<std::unique_ptr<T>()>>>(
                                                 std::move(creator)));
                         auto newCreatorMap = hana::insert(creatorMap, pair);
                         return hana::make_tuple(
@@ -137,7 +126,11 @@ struct Beans {
                             newCreatorMap);
 
                     } else {
-                        auto creator = [resolverMap, creatorMap]() -> std::shared_ptr<T> {
+                        static_assert(
+                            std::is_same_v<CreatorRetType, T*>,
+                            "Unsupported creator return type: expected T*, std::shared_ptr<T>, or "
+                            "std::unique_ptr<T>.");
+                        auto creator = [resolverMap, creatorMap]() -> T* {
                             auto argTypes = BeanResolverType::Args;
                             auto args =
                                 hana::transform(argTypes, [&resolverMap, &creatorMap](auto&& bean0) {
@@ -149,15 +142,14 @@ struct Beans {
                                                                                             creatorMap);
                                 });
                             return hana::unpack(std::move(args), [](auto&&... args0) {
-                                return std::shared_ptr<T>(
-                                    BeanResolverType::Type::Creator(
-                                        std::forward<decltype(args0)>(args0)...));
+                                return BeanResolverType::Type::Creator(
+                                    std::forward<decltype(args0)>(args0)...);
                             });
                         };
                         auto pair =
                             hana::make_pair(hana::type_c<T>,
                                             std::make_shared<constructor::BeanCreator<
-                                                T, std::function<std::shared_ptr<T>()>>>(
+                                                T, std::function<T*()>>>(
                                                 std::move(creator)));
                         auto newCreatorMap = hana::insert(creatorMap, pair);
                         return hana::make_tuple(
@@ -168,7 +160,7 @@ struct Beans {
                             newCreatorMap);
                     }
                 } else {
-                    auto creator = [resolverMap, creatorMap]() -> std::shared_ptr<T> {
+                    auto creator = [resolverMap, creatorMap]() -> T* {
                         auto argTypes = BeanResolverType::Args;
                         auto args =
                             hana::transform(argTypes, [&resolverMap, &creatorMap](auto&& bean0) {
@@ -180,14 +172,13 @@ struct Beans {
                                                                                         creatorMap);
                             });
                         return hana::unpack(std::move(args), [](auto&&... args0) {
-                            return std::shared_ptr<T>(
-                                new T(std::forward<decltype(args0)>(args0)...));
+                            return new T(std::forward<decltype(args0)>(args0)...);
                         });
                     };
                     auto pair =
                         hana::make_pair(hana::type_c<T>,
                                         std::make_shared<constructor::BeanCreator<
-                                            T, std::function<std::shared_ptr<T>()>>>(
+                                            T, std::function<T*()>>>(
                                             std::move(creator)));
                     auto newCreatorMap = hana::insert(creatorMap, pair);
                     return hana::make_tuple(
