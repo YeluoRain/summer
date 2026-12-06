@@ -181,6 +181,14 @@ Unlike Java, C++ has multiple pointer types and references for object passing. T
 
 Note that, similar to Spring Boot's default behavior, all parameter types except `std::unique_ptr` share the same instance. However, with `std::unique_ptr`, due to its unique ownership characteristic, a new instance is created each time the constructor is called, similar to Spring Boot's prototype scope.
 
+#### Shared and Unique Instances
+
+`GetShared<T>()` returns the factory's cached singleton instance. `GetUnique<T>()` asks the registered creator for a fresh object each time; it never copies a cached bean.
+
+`GetUnique<T>()` is supported for beans registered by constructor injection and for factories returning a raw pointer (`T*`) or `std::unique_ptr<T>`. A factory returning `std::shared_ptr<T>` has shared ownership semantics, so calling `GetUnique()` on such a bean is rejected at compile time. Use `GetShared()` instead, or make the factory return `std::unique_ptr<T>` if unique ownership is required.
+
+`BeanFactory` is move-only. Copying is disabled on purpose so that two factories cannot share the same cached singleton instances. `Reset()` clears the factory's cached shared instances; objects still held by external `shared_ptr`s remain alive.
+
 ## Implementation Principles
 
 ### Core Class Diagram

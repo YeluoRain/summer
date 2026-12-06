@@ -182,6 +182,14 @@ TEST_F(BeanTest, test_construct_beans_with_creator_function) {
 
 值的注意的是，与Springboot的默认设置类似，除std::unique_ptr以外的入参类型，都是共享的一个实例。但在std::unique_ptr入参类型情况下，由于唯一所有权的特殊性，将在每次调用构造函数时生存新的实例，与Springboot的prototype装载模式类型。
 
+#### 共享实例与唯一实例
+
+`GetShared<T>()` 返回工厂缓存的单例；`GetUnique<T>()` 每次都会向已注册的 creator 请求一个新对象，不会复制缓存中的 bean。
+
+`GetUnique<T>()` 支持通过构造函数注入注册的 bean，以及返回裸指针（`T*`）或 `std::unique_ptr<T>` 的工厂方法。若工厂方法返回 `std::shared_ptr<T>`，由于它表达的是共享所有权，对该 bean 调用 `GetUnique()` 会在编译期被拒绝；此时请使用 `GetShared()`，或让工厂方法返回 `std::unique_ptr<T>`。
+
+`BeanFactory` 是只可移动（move-only）的。禁止拷贝是为了避免两个工厂共享同一批单例实例。`Reset()` 会清空工厂缓存的共享实例；外部仍持有 `shared_ptr` 的对象不会因此销毁。
+
 ## 实现原理
 
 ### 核心类图

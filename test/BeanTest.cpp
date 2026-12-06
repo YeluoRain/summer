@@ -1,5 +1,8 @@
 #include "BeanTest.h"
 
+#include <type_traits>
+#include <utility>
+
 #include "TestBeanClass.h"
 #include "summer/Summer.h"
 
@@ -314,4 +317,90 @@ TEST_F(BeanTest, test_non_copyable_bean_with_beans_and_factory) {
     EXPECT_NE(b.get(), nullptr);
     EXPECT_EQ(a.get(), aImpl.get());
     EXPECT_EQ(b.get(), bImpl.get());
+}
+
+TEST_F(BeanTest, test_get_unique_non_copyable_bean) {
+    using namespace NonCopyableCase;
+    auto factory = FactoryBuilder<>().WithBeans<AImpl, BImpl>().Build();
+
+    auto a = factory.GetUnique<A>();
+    auto b = factory.GetUnique<B>();
+    auto a2 = factory.GetUnique<A>();
+
+    EXPECT_NE(a.get(), nullptr);
+    EXPECT_NE(b.get(), nullptr);
+    EXPECT_NE(a.get(), a2.get());
+}
+
+TEST_F(BeanTest, test_get_unique_with_raw_pointer_factory_for_abstract_interface) {
+    using namespace NormalCase;
+    auto factory = FactoryBuilder<>().WithCreators<createA, createB, createC>().Build();
+
+    auto a = factory.GetUnique<A>();
+    auto b = factory.GetUnique<B>();
+    auto c = factory.GetUnique<C>();
+
+    EXPECT_NE(a.get(), nullptr);
+    EXPECT_NE(b.get(), nullptr);
+    EXPECT_NE(c.get(), nullptr);
+}
+
+TEST_F(BeanTest, test_get_unique_with_unique_ptr_factory) {
+    using namespace NormalCase;
+    auto factory = FactoryBuilder<>()
+                       .WithCreators<createAUnique, createBUnique>()
+                       .WithBeans<CImpl>()
+                       .Build();
+
+    auto a = factory.GetUnique<A>();
+    auto b = factory.GetUnique<B>();
+    auto c = factory.GetUnique<C>();
+
+    EXPECT_NE(a.get(), nullptr);
+    EXPECT_NE(b.get(), nullptr);
+    EXPECT_NE(c.get(), nullptr);
+}
+
+TEST_F(BeanTest, test_get_unique_does_not_touch_shared_instance) {
+    using namespace NormalCase;
+    auto factory = FactoryBuilder<>().WithBeans<AImpl>().Build();
+
+    auto unique = factory.GetUnique<A>();
+    auto shared = factory.GetShared<A>();
+    auto sharedAgain = factory.GetShared<A>();
+    auto uniqueAgain = factory.GetUnique<A>();
+
+    EXPECT_NE(unique.get(), shared.get());
+    EXPECT_EQ(shared.get(), sharedAgain.get());
+    EXPECT_NE(unique.get(), uniqueAgain.get());
+}
+
+TEST_F(BeanTest, test_bean_factory_is_move_only) {
+    using namespace NormalCase;
+    using FactoryType = decltype(FactoryBuilder<>().WithBeans<AImpl>().Build());
+
+    static_assert(!std::is_copy_constructible_v<FactoryType>);
+    static_assert(!std::is_copy_assignable_v<FactoryType>);
+    static_assert(std::is_move_constructible_v<FactoryType>);
+    static_assert(std::is_move_assignable_v<FactoryType>);
+
+    auto factory = FactoryBuilder<>().WithBeans<AImpl>().Build();
+    auto a = factory.GetShared<A>();
+    auto moved = std::move(factory);
+    auto a2 = moved.GetShared<A>();
+
+    EXPECT_EQ(a.get(), a2.get());
+}
+
+TEST_F(BeanTest, test_reset_recreates_shared_instances) {
+    using namespace NormalCase;
+    auto factory = FactoryBuilder<>().WithBeans<AImpl>().Build();
+
+    auto first = factory.GetShared<A>();
+    factory.Reset();
+    auto second = factory.GetShared<A>();
+    auto third = factory.GetShared<A>();
+
+    EXPECT_NE(first.get(), second.get());
+    EXPECT_EQ(second.get(), third.get());
 }

@@ -81,6 +81,7 @@ struct ConstructorTraits<R(Args...)> : std::true_type {
     constexpr static std::size_t ARG_NUM = sizeof...(Args);
     constexpr static auto ARG_TYPES = boost::hana::make_tuple(boost::hana::type_c<Args>...);
     constexpr static auto RET_TYPE = boost::hana::type_c<R>;
+    using ReturnType = R;
     using RetType = typename ArgTypeTraits<R>::type;
 };
 
@@ -89,6 +90,7 @@ struct ConstructorTraits<R (*)(Args...)> : std::true_type {
     constexpr static std::size_t ARG_NUM = sizeof...(Args);
     constexpr static auto ARG_TYPES = boost::hana::make_tuple(boost::hana::type_c<Args>...);
     constexpr static auto RET_TYPE = boost::hana::type_c<R>;
+    using ReturnType = R;
     using RetType = typename ArgTypeTraits<R>::type;
 };
 
@@ -97,6 +99,7 @@ struct ConstructorTraits<R (*const)(Args...)> : std::true_type {
     constexpr static std::size_t ARG_NUM = sizeof...(Args);
     constexpr static auto ARG_TYPES = boost::hana::make_tuple(boost::hana::type_c<Args>...);
     constexpr static auto RET_TYPE = boost::hana::type_c<R>;
+    using ReturnType = R;
     using RetType = typename ArgTypeTraits<R>::type;
 };
 
@@ -105,6 +108,7 @@ struct ConstructorTraits<std::function<R(Args...)>> : std::true_type {
     constexpr static std::size_t ARG_NUM = sizeof...(Args);
     constexpr static auto ARG_TYPES = boost::hana::make_tuple(boost::hana::type_c<Args>...);
     constexpr static auto RET_TYPE = boost::hana::type_c<R>;
+    using ReturnType = R;
     using RetType = typename ArgTypeTraits<R>::type;
 };
 

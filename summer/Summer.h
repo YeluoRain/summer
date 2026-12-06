@@ -28,6 +28,12 @@ namespace hana = boost::hana;
 template <typename AllBeanContainer>
 class BeanFactory {
   public:
+    BeanFactory() = default;
+    BeanFactory(const BeanFactory&) = delete;
+    BeanFactory& operator=(const BeanFactory&) = delete;
+    BeanFactory(BeanFactory&&) = default;
+    BeanFactory& operator=(BeanFactory&&) = default;
+
     /**
      * @brief Get the Shared object from the factory.
      *

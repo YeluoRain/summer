@@ -15,15 +15,23 @@
 #ifndef SUMMER_BEAN_CONSTRUCTOR
 #define SUMMER_BEAN_CONSTRUCTOR
 
+#include <cassert>
 #include <functional>
 #include <list>
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "boost/hana.hpp"
 
 namespace summer::bean::constructor {
 namespace hana = boost::hana;
+
+namespace detail {
+template <typename>
+inline constexpr bool AlwaysFalse = false;
+}  // namespace detail
 
 template <typename BeanType, typename CreatorFunc>
 class BeanCreator;
@@ -36,7 +44,7 @@ class BeanCreator<BeanType, std::function<std::shared_ptr<BeanType>()>> {
 
     std::shared_ptr<BeanType> GetShared() {
         if (m_sharedInstance == nullptr) {
-            m_sharedInstance = m_creator();
+            m_sharedInstance = std::shared_ptr<BeanType>(m_creator());
             if (m_sharedInstance == nullptr) {
                 throw std::runtime_error("Failed to create shared instance.");
             }
@@ -44,12 +52,12 @@ class BeanCreator<BeanType, std::function<std::shared_ptr<BeanType>()>> {
         return m_sharedInstance;
     }
 
+    template <typename T = BeanType>
     std::unique_ptr<BeanType> GetUnique() {
-        auto ptr = m_creator();
-        if (ptr == nullptr) {
-            throw std::runtime_error("Failed to create unique instance.");
-        }
-        return std::make_unique<BeanType>(*ptr);
+        static_assert(detail::AlwaysFalse<T>,
+                      "GetUnique() is not supported for a bean created by a shared_ptr-returning "
+                      "factory. Use GetShared(), or make the factory return std::unique_ptr.");
+        return nullptr;
     }
 
     void Reset() {
@@ -69,7 +77,7 @@ class BeanCreator<BeanType, std::function<std::unique_ptr<BeanType>()>> {
 
     std::shared_ptr<BeanType> GetShared() {
         if (m_sharedInstance == nullptr) {
-            m_sharedInstance = m_creator();
+            m_sharedInstance = std::shared_ptr<BeanType>(m_creator());
             if (m_sharedInstance == nullptr) {
                 throw std::runtime_error("Failed to create shared instance.");
             }
@@ -102,7 +110,7 @@ class BeanCreator<BeanType, std::function<BeanType*()>> {
 
     std::shared_ptr<BeanType> GetShared() {
         if (m_sharedInstance == nullptr) {
-            m_sharedInstance = m_creator();
+            m_sharedInstance = std::shared_ptr<BeanType>(m_creator());
             if (m_sharedInstance == nullptr) {
                 throw std::runtime_error("Failed to create shared instance.");
             }
